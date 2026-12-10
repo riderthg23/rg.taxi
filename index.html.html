@@ -1,0 +1,1596 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>RG Taxi - Tarjeta de Fidelidad Digital</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@700;800;900&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- QRCode.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        taxi: {
+                            50: '#fefce8',
+                            100: '#fef9c3',
+                            200: '#fef08a',
+                            400: '#facc15',
+                            500: '#eab308',
+                            600: '#ca8a04',
+                            900: '#713f12',
+                        },
+                        dark: {
+                            800: '#1e293b',
+                            900: '#0f172a',
+                            950: '#020617'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #f1f5f9;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .taxi-checkers {
+            background-image: linear-gradient(45deg, #0f172a 25%, transparent 25%), 
+                              linear-gradient(-45deg, #0f172a 25%, transparent 25%), 
+                              linear-gradient(45deg, transparent 75%, #0f172a 75%), 
+                              linear-gradient(-45deg, transparent 75%, #0f172a 75%);
+            background-size: 14px 14px;
+            background-position: 0 0, 0 7px, 7px -7px, -7px 0px;
+        }
+        @keyframes stampPop {
+            0% { transform: scale(0.4); opacity: 0; }
+            70% { transform: scale(1.18); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .stamp-animate {
+            animation: stampPop 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        @keyframes pulseGold {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.5); }
+            50% { box-shadow: 0 0 0 8px rgba(250, 204, 21, 0); }
+        }
+        .pulse-gold {
+            animation: pulseGold 2s infinite;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col justify-between pb-8">
+
+    <!-- =====================================================================
+         VISTA 1: PORTAL DEL PASAJERO (POR DEFECTO AL ABRIR LINK O ESCANEAR QR)
+         ===================================================================== -->
+    <div id="passengerPortal" class="max-w-md w-full mx-auto px-4 pt-5 space-y-4">
+        
+        <!-- Encabezado de Marca RG Taxi -->
+        <header class="bg-dark-900 rounded-3xl p-5 text-white shadow-xl relative overflow-hidden border border-slate-800">
+            <div class="absolute top-0 right-0 w-36 h-36 bg-taxi-400/10 rounded-full -mr-10 -mt-10 blur-xl pointer-events-none"></div>
+            
+            <div class="flex items-center justify-between relative z-10">
+                <div class="flex items-center gap-3.5">
+                    <div class="w-14 h-14 bg-taxi-400 rounded-2xl flex flex-col items-center justify-center text-dark-950 shadow-lg shadow-taxi-400/25 shrink-0">
+                        <i class="fa-solid fa-taxi text-2xl"></i>
+                        <span class="text-[9px] font-black tracking-widest uppercase mt-0.5">TAXI</span>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 class="font-display font-black text-2xl tracking-tight text-white">RG Taxi</h1>
+                            <span class="bg-taxi-400/20 text-taxi-400 border border-taxi-400/30 text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase">VIP</span>
+                        </div>
+                        <p class="text-xs text-slate-300 font-medium mt-0.5">Riderth García • <span class="text-taxi-400">El Tigre y El Tigrito</span></p>
+                    </div>
+                </div>
+                <!-- Indicador discreto de sincronización -->
+                <span id="cloudStatusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" title="Conectando..."></span>
+            </div>
+
+            <!-- Reglas de la Promoción -->
+            <div class="mt-4 bg-slate-800/90 border border-slate-700/80 rounded-2xl p-3.5 space-y-2">
+                <div class="flex items-center gap-2 text-taxi-400 text-xs font-extrabold uppercase tracking-wide">
+                    <i class="fa-solid fa-star"></i>
+                    <span>Programa de Pasajero Frecuente</span>
+                </div>
+                <p class="text-xs text-slate-200 leading-relaxed">
+                    Aplica solo para <strong>servicios cortos</strong>: tu <strong>5to viaje</strong> es a <strong>mitad de precio (50%)</strong> y tu <strong>10mo viaje es ¡GRATIS!</strong>
+                </p>
+            </div>
+        </header>
+
+        <!-- PANTALLA A: AUTOREGISTRO / CONSULTA DE PASAJERO (Si no tiene sesión activa) -->
+        <section id="passengerAuthSection" class="bg-white rounded-3xl p-5 shadow-lg border border-slate-200/90 space-y-4">
+            <!-- Pestañas -->
+            <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1.5 rounded-2xl">
+                <button type="button" id="tabBtnRegister" onclick="switchAuthTab('register')" class="py-2.5 px-3 rounded-xl text-xs font-display font-extrabold bg-dark-900 text-taxi-400 shadow-sm transition">
+                    Registrarme (Nuevo)
+                </button>
+                <button type="button" id="tabBtnLookup" onclick="switchAuthTab('lookup')" class="py-2.5 px-3 rounded-xl text-xs font-display font-bold text-slate-600 hover:text-slate-900 transition">
+                    Ver mi tarjeta
+                </button>
+            </div>
+
+            <!-- Formulario 1: Registrarme (Nuevo) -->
+            <form id="formPassengerRegister" onsubmit="handlePassengerRegister(event)" class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Nombre Completo *</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-user absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input type="text" id="regName" required placeholder="Ej. María Rodríguez"
+                            class="w-full pl-9 pr-3.5 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-taxi-400 focus:bg-white transition">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Número de Teléfono *</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-phone absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input type="tel" id="regPhone" required placeholder="Ej. 04141234567"
+                            class="w-full pl-9 pr-3.5 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-taxi-400 focus:bg-white transition">
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-1">Con este número Riderth marcará tus viajes realizados.</p>
+                </div>
+
+                <button type="submit" id="btnSubmitRegister" class="w-full py-3.5 px-4 bg-taxi-400 hover:bg-taxi-500 active:scale-[0.98] text-dark-950 font-display font-black text-sm rounded-2xl shadow-lg shadow-taxi-400/25 flex items-center justify-center gap-2 transition">
+                    <i class="fa-solid fa-id-card"></i>
+                    <span>Crear Mi Tarjeta de 10 Viajes</span>
+                </button>
+            </form>
+
+            <!-- Formulario 2: Ver mi tarjeta existente -->
+            <form id="formPassengerLookup" onsubmit="handlePassengerLookup(event)" class="space-y-3.5 hidden">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Ingresa tu Número de Teléfono *</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input type="tel" id="lookupPhone" required placeholder="Ej. 04141234567"
+                            class="w-full pl-9 pr-3.5 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-taxi-400 focus:bg-white transition">
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-1">Busca tu tarjeta registrada anteriormente con RG Taxi.</p>
+                </div>
+
+                <button type="submit" id="btnSubmitLookup" class="w-full py-3.5 px-4 bg-dark-900 hover:bg-slate-800 active:scale-[0.98] text-taxi-400 font-display font-extrabold text-sm rounded-2xl shadow-md flex items-center justify-center gap-2 transition">
+                    <i class="fa-solid fa-ticket"></i>
+                    <span>Consultar Mi Tarjeta</span>
+                </button>
+            </form>
+        </section>
+
+        <!-- PANTALLA B: TARJETA DEL PASAJERO (100% SOLO LECTURA + TIEMPO REAL) -->
+        <section id="passengerCardSection" class="hidden space-y-4">
+            <div class="bg-white rounded-3xl shadow-xl border border-slate-200/90 overflow-hidden relative">
+                <!-- Franja superior taxi -->
+                <div class="h-3 bg-taxi-400 w-full relative overflow-hidden">
+                    <div class="taxi-checkers opacity-25 w-full h-full"></div>
+                </div>
+
+                <div class="p-5">
+                    <!-- Cabecera de tarjeta -->
+                    <div class="flex items-start justify-between border-b border-dashed border-slate-200 pb-4">
+                        <div>
+                            <span class="text-[10px] font-extrabold uppercase tracking-widest text-slate-400 block">Tarjeta Digital Personal</span>
+                            <h2 id="pCardName" class="font-display font-black text-xl text-slate-900 mt-0.5 leading-tight">--</h2>
+                            <p id="pCardPhone" class="text-xs text-slate-500 font-semibold mt-1 flex items-center gap-1.5">
+                                <i class="fa-solid fa-phone text-taxi-600 text-[10px]"></i> <span>--</span>
+                            </p>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <div class="bg-taxi-50 border border-taxi-200 px-3 py-1.5 rounded-2xl inline-block">
+                                <span class="text-[9px] font-extrabold text-taxi-900 block uppercase tracking-wide">Tarjetas Llenas</span>
+                                <span id="pCardCycles" class="font-display font-black text-lg text-taxi-600">0</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Banner dinámico de estado y premios -->
+                    <div id="pStatusBanner" class="mt-4 rounded-2xl p-3.5 flex items-center gap-3 border transition-all">
+                        <div id="pStatusBadge" class="w-11 h-11 rounded-xl flex items-center justify-center font-display font-black text-xs shrink-0">
+                            0/10
+                        </div>
+                        <div>
+                            <p id="pStatusTitle" class="text-xs font-extrabold text-slate-900 leading-snug">--</p>
+                            <p id="pStatusSubtitle" class="text-[11px] text-slate-600 mt-0.5 leading-snug">--</p>
+                        </div>
+                    </div>
+
+                    <!-- Cuadrícula de 10 Círculos (2 filas de 5 - Solo lectura) -->
+                    <div class="mt-5">
+                        <div class="grid grid-cols-5 gap-2.5 sm:gap-3" id="pCirclesGrid">
+                            <!-- Renderizado dinámico -->
+                        </div>
+                    </div>
+
+                    <!-- Leyenda de Beneficios -->
+                    <div class="mt-5 pt-3.5 border-t border-slate-100 grid grid-cols-2 gap-2.5 text-[11px]">
+                        <div class="bg-amber-50 border border-amber-200/80 rounded-xl p-2.5 flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-full bg-amber-500 text-white font-black text-[10px] flex items-center justify-center shrink-0">5°</span>
+                            <div class="leading-tight">
+                                <span class="font-extrabold text-amber-950 block">50% DESC.</span>
+                                <span class="text-amber-700 text-[10px]">Mitad de precio</span>
+                            </div>
+                        </div>
+                        <div class="bg-emerald-50 border border-emerald-200/80 rounded-xl p-2.5 flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-full bg-emerald-600 text-white font-black text-[10px] flex items-center justify-center shrink-0">10°</span>
+                            <div class="leading-tight">
+                                <span class="font-extrabold text-emerald-950 block">¡GRATIS!</span>
+                                <span class="text-emerald-700 text-[10px]">Viaje exonerado</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Acciones del Pasajero -->
+                    <div class="mt-5 space-y-2.5">
+                        <button onclick="requestTaxiWhatsApp()" class="w-full py-3.5 px-4 bg-[#25D366] hover:bg-[#20bd5a] active:scale-[0.98] text-white font-display font-extrabold text-sm rounded-2xl shadow-md flex items-center justify-center gap-2 transition">
+                            <i class="fa-brands fa-whatsapp text-lg"></i>
+                            <span>Pedir RG Taxi por WhatsApp</span>
+                        </button>
+
+                        <button onclick="logoutPassenger()" class="w-full py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold text-xs rounded-xl flex items-center justify-center gap-1.5 transition">
+                            <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                            <span>Cerrar sesión / Cambiar de teléfono</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Métodos de Pago (Visible en todo el portal de pasajeros) -->
+        <div class="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80 space-y-2.5">
+            <div class="flex items-center justify-between">
+                <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Métodos de Pago a Bordo</span>
+                <span class="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">Comodidad Total</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+                <div class="bg-slate-50 border border-slate-200/70 rounded-2xl p-2.5 flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-mobile-screen-button"></i>
+                    </div>
+                    <div class="leading-tight">
+                        <span class="text-xs font-bold text-slate-800 block">Pago Móvil</span>
+                        <span class="text-[10px] text-slate-500">Al instante</span>
+                    </div>
+                </div>
+                <div class="bg-slate-50 border border-slate-200/70 rounded-2xl p-2.5 flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-credit-card"></i>
+                    </div>
+                    <div class="leading-tight">
+                        <span class="text-xs font-bold text-slate-800 block">Punto de Venta</span>
+                        <span class="text-[10px] text-slate-500">Inalámbrico</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- =====================================================================
+         VISTA 2: PANEL DE CONTROL DEL CONDUCTOR (SOLO RIDERTH - PIN 0127)
+         ===================================================================== -->
+    <div id="driverPortal" class="hidden max-w-md w-full mx-auto px-4 pt-4 space-y-4">
+        
+        <!-- Barra Superior Conductor -->
+        <header class="bg-dark-900 text-white rounded-3xl p-4 shadow-xl border border-slate-800 space-y-3">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-10 h-10 bg-taxi-400 rounded-xl flex items-center justify-center text-dark-950 font-black">
+                        <i class="fa-solid fa-taxi text-lg"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-1.5">
+                            <h1 class="font-display font-black text-base text-white">Panel Conductor</h1>
+                            <span class="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[9px] font-bold px-2 py-0.5 rounded-full">RG TAXI</span>
+                        </div>
+                        <p class="text-[11px] text-slate-400">Riderth García • Control de Viajes</p>
+                    </div>
+                </div>
+
+                <button onclick="exitDriverMode()" title="Salir del modo conductor" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl border border-slate-700 flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-lock"></i>
+                    <span>Salir</span>
+                </button>
+            </div>
+
+            <!-- Botón Destacado: Compartir QR de Registro -->
+            <button onclick="openDriverQrModal()" class="w-full py-3 px-4 bg-taxi-400 hover:bg-taxi-500 active:scale-[0.98] text-dark-950 font-display font-black text-xs rounded-2xl shadow-lg shadow-taxi-400/20 flex items-center justify-center gap-2 transition">
+                <i class="fa-solid fa-qrcode text-base"></i>
+                <span>Compartir QR de Registro</span>
+            </button>
+        </header>
+
+        <!-- Buscador Instantáneo y Lista de Pasajeros -->
+        <section class="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/90 space-y-3">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <i class="fa-solid fa-users text-taxi-600"></i> Pasajeros (<span id="totalPassengersCount">0</span>)
+                </span>
+                <button onclick="openNewClientDriverModal()" class="text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 px-2.5 py-1.5 rounded-xl flex items-center gap-1 transition">
+                    <i class="fa-solid fa-user-plus text-taxi-600"></i> Agregar Manual
+                </button>
+            </div>
+
+            <!-- Barra de Búsqueda por Nombre o Teléfono -->
+            <div class="relative">
+                <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                <input type="text" id="driverSearchInput" oninput="renderDriverClientsList()" placeholder="Buscar por nombre o número de teléfono..."
+                    class="w-full pl-9 pr-8 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-taxi-400 focus:bg-white transition">
+                <button id="btnClearSearch" onclick="clearDriverSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-circle-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Lista de Pasajeros Registrados -->
+            <div id="driverClientsList" class="max-h-52 overflow-y-auto space-y-2 pr-1">
+                <!-- Se llena dinámicamente -->
+            </div>
+        </section>
+
+        <!-- Tarjeta de Gestión del Pasajero Seleccionado -->
+        <section id="driverSelectedCard" class="bg-white rounded-3xl shadow-xl border border-slate-200/90 overflow-hidden">
+            <div class="h-2.5 bg-dark-900 w-full"></div>
+            
+            <div id="driverNoSelection" class="p-8 text-center space-y-2">
+                <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-2xl mx-auto">
+                    <i class="fa-solid fa-hand-pointer"></i>
+                </div>
+                <h3 class="font-display font-bold text-base text-slate-800">Selecciona un pasajero</h3>
+                <p class="text-xs text-slate-500">Elige un cliente de la lista superior o búscalo por teléfono para marcar sus viajes.</p>
+            </div>
+
+            <div id="driverActiveClientBox" class="hidden p-5 space-y-4">
+                <!-- Info del cliente seleccionado -->
+                <div class="flex items-start justify-between border-b border-dashed border-slate-200 pb-3.5">
+                    <div>
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-taxi-600 block">Gestionando Tarjeta de:</span>
+                        <h2 id="dCardName" class="font-display font-black text-xl text-slate-900 leading-tight mt-0.5">--</h2>
+                        <p id="dCardPhone" class="text-xs text-slate-500 font-semibold mt-0.5 flex items-center gap-1.5">
+                            <i class="fa-solid fa-phone text-slate-400 text-[10px]"></i> <span>--</span>
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <div class="bg-taxi-50 border border-taxi-200 px-2.5 py-1 rounded-xl text-center">
+                            <span class="text-[9px] font-bold text-taxi-900 block uppercase">Completadas</span>
+                            <span id="dCardCycles" class="font-display font-black text-base text-taxi-600">0</span>
+                        </div>
+                        <button onclick="confirmDeletePassenger()" title="Eliminar pasajero" class="w-9 h-9 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 flex items-center justify-center transition">
+                            <i class="fa-solid fa-trash-can text-xs"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Alerta Contextual para el Conductor -->
+                <div id="dAlertBox" class="rounded-2xl p-3 bg-slate-50 border border-slate-200 flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                        <span id="dTripCounterBadge" class="w-10 h-10 rounded-xl bg-dark-900 text-taxi-400 font-display font-black text-xs flex items-center justify-center shrink-0">0/10</span>
+                        <div>
+                            <p id="dAlertTitle" class="text-xs font-extrabold text-slate-900">Listo para sumar viajes</p>
+                            <p id="dAlertSub" class="text-[11px] text-slate-500">Toca "+1 Viaje" o marca directo el círculo</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cuadrícula Interactiva de 10 Círculos -->
+                <div>
+                    <div class="grid grid-cols-5 gap-2.5" id="dCirclesGrid">
+                        <!-- Renderizado dinámico -->
+                    </div>
+                    <p class="text-[10px] text-center text-slate-400 mt-2">
+                        <i class="fa-solid fa-circle-info mr-1"></i>Tip: Puedes tocar cualquier círculo para fijar el número exacto de viajes.
+                    </p>
+                </div>
+
+                <!-- Botones de Acción Rápida del Conductor -->
+                <div class="space-y-2.5 pt-1">
+                    <button id="dBtnAddTrip" onclick="driverIncrementTrip()" class="w-full py-3.5 px-4 bg-taxi-400 hover:bg-taxi-500 active:scale-[0.98] text-dark-950 font-display font-black text-base rounded-2xl shadow-lg shadow-taxi-400/25 flex items-center justify-center gap-2 transition">
+                        <i class="fa-solid fa-stamp text-lg"></i>
+                        <span>Marcar +1 Viaje</span>
+                    </button>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <button id="dBtnUndoTrip" onclick="driverDecrementTrip()" class="py-2.5 px-3 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition">
+                            <i class="fa-solid fa-rotate-left"></i>
+                            <span>Quitar 1 (-1)</span>
+                        </button>
+                        <button onclick="sendClientUpdateWhatsApp()" class="py-2.5 px-3 bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition">
+                            <i class="fa-brands fa-whatsapp text-base"></i>
+                            <span>Notificar Cliente</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+
+    <!-- =====================================================================
+         PIE DE PÁGINA DISCRETO (CON ACCESO EXCLUSIVO PARA CONDUCTOR)
+         ===================================================================== -->
+    <footer class="max-w-md w-full mx-auto px-4 mt-6 flex items-center justify-between text-[11px] text-slate-400">
+        <span>© RG Taxi • Riderth García</span>
+        <button id="btnDiscreetDriverAccess" onclick="openDriverPinModal()" class="flex items-center gap-1.5 text-slate-400 hover:text-slate-700 py-1 px-2 rounded-lg transition">
+            <i class="fa-solid fa-lock text-[10px]"></i>
+            <span>Soy Conductor</span>
+        </button>
+    </footer>
+
+
+    <!-- =====================================================================
+         MODALES DE LA APLICACIÓN
+         ===================================================================== -->
+
+    <!-- MODAL 1: ACCESO CONDUCTOR CON PIN (0127) -->
+    <div id="driverPinModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-xs w-full p-6 text-center shadow-2xl border border-slate-100">
+            <div class="w-14 h-14 rounded-2xl bg-dark-900 text-taxi-400 flex items-center justify-center text-2xl mx-auto mb-3 shadow-lg">
+                <i class="fa-solid fa-shield-halved"></i>
+            </div>
+            <h3 class="font-display font-black text-lg text-slate-900">Acceso Conductor</h3>
+            <p class="text-xs text-slate-500 mt-1">Ingresa tu código PIN exclusivo de RG Taxi para gestionar pasajeros.</p>
+
+            <form onsubmit="verifyDriverPin(event)" class="mt-4 space-y-3">
+                <input type="password" id="driverPinInput" inputmode="numeric" maxlength="4" pattern="[0-9]*" required placeholder="••••"
+                    class="w-full text-center tracking-[0.6em] font-display font-black text-2xl py-3 bg-slate-100 border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-taxi-400 focus:bg-white">
+                
+                <p id="pinErrorMsg" class="hidden text-xs font-bold text-red-600 bg-red-50 py-1.5 px-2 rounded-lg">
+                    <i class="fa-solid fa-circle-exclamation mr-1"></i>Código PIN incorrecto
+                </p>
+
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                    <button type="button" onclick="closeDriverPinModal()" class="py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition">
+                        Cancelar
+                    </button>
+                    <button type="submit" class="py-3 bg-taxi-400 hover:bg-taxi-500 text-dark-950 font-display font-black text-xs rounded-xl shadow-md transition">
+                        Entrar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 2: COMPARTIR QR DE REGISTRO GENERAL (PARA PASAJEROS) -->
+    <div id="driverQrModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-5 text-center shadow-2xl border border-slate-200">
+            <div class="flex items-center justify-between mb-2">
+                <span class="bg-taxi-400 text-dark-950 font-black text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full">
+                    QR Autoregistro Pasajeros
+                </span>
+                <button onclick="closeDriverQrModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <h3 class="font-display font-black text-lg text-slate-900">Invita a tus Pasajeros</h3>
+            <p class="text-xs text-slate-500 mt-1">Al escanear este código, el pasajero registra su nombre y teléfono para abrir su tarjeta de 10 viajes.</p>
+
+            <div class="my-4 bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl p-4 flex flex-col items-center justify-center">
+                <div id="generalQrContainer" class="bg-white p-3 rounded-2xl shadow-sm border border-slate-100"></div>
+                <span class="text-[10px] font-extrabold text-slate-500 uppercase tracking-widest mt-2.5">RG Taxi • Riderth García</span>
+            </div>
+
+            <div class="space-y-2">
+                <button onclick="downloadGeneralQrPng()" class="w-full py-3 px-4 bg-dark-900 hover:bg-slate-800 text-taxi-400 font-display font-extrabold text-xs rounded-xl shadow-md flex items-center justify-center gap-2 transition active:scale-95">
+                    <i class="fa-solid fa-download text-sm"></i>
+                    <span>Descargar Tarjeta QR (PNG para Imprimir)</span>
+                </button>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="copyGeneralLink()" class="py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition">
+                        <i class="fa-solid fa-link"></i>
+                        <span>Copiar Enlace</span>
+                    </button>
+                    <button onclick="shareGeneralLinkWhatsApp()" class="py-2.5 px-3 bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition">
+                        <i class="fa-brands fa-whatsapp text-sm"></i>
+                        <span>Enviar Link</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 3: REGISTRO MANUAL DESDE EL PANEL DEL CONDUCTOR -->
+    <div id="manualClientModal" class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl border border-slate-100">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-display font-black text-lg text-slate-900">Registrar Pasajero</h3>
+                <button onclick="closeManualClientModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form onsubmit="handleManualClientCreate(event)" class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Nombre Completo *</label>
+                    <input type="text" id="manualName" required placeholder="Ej. Carlos Mendoza"
+                        class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-taxi-400">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Número de Teléfono *</label>
+                    <input type="tel" id="manualPhone" required placeholder="Ej. 04141234567"
+                        class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-taxi-400">
+                </div>
+                <button type="submit" class="w-full py-3 bg-taxi-400 hover:bg-taxi-500 text-dark-950 font-display font-black text-sm rounded-xl shadow-md transition">
+                    Guardar y Abrir Tarjeta
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 4: CELEBRACIÓN AL COMPLETAR 10 VIAJES (CON REINICIO AUTOMÁTICO EN 2.5s) -->
+    <div id="tenTripsCelebrationModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl border-2 border-emerald-500 relative overflow-hidden">
+            <div class="w-20 h-20 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-4xl mb-3 shadow-inner">
+                <i class="fa-solid fa-gift"></i>
+            </div>
+            <span class="inline-block bg-emerald-600 text-white font-black text-[10px] uppercase tracking-widest px-3 py-1 rounded-full mb-2">
+                ¡10MO VIAJE COMPLETADO!
+            </span>
+            <h3 class="font-display font-black text-2xl text-slate-900 leading-tight">
+                ¡Viaje Gratis Canjeado!
+            </h3>
+            <p id="celebrationClientText" class="text-sm text-slate-600 mt-2 leading-relaxed">
+                El pasajero completó sus 10 viajes.
+            </p>
+            <div class="mt-4 bg-slate-50 border border-slate-200 rounded-2xl p-3 text-xs text-slate-600">
+                <i class="fa-solid fa-rotate text-emerald-600 fa-spin mr-1.5"></i>
+                Reiniciando círculos a <strong>0/10</strong> automáticamente y sumando <strong>+1 tarjeta completada</strong>...
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 5: CONFIRMACIÓN GENÉRICA -->
+    <div id="confirmModal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-xs w-full p-5 text-center shadow-2xl">
+            <div class="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center text-xl mx-auto mb-3">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h4 id="confirmTitle" class="font-display font-bold text-base text-slate-900">¿Confirmar acción?</h4>
+            <p id="confirmMessage" class="text-xs text-slate-500 mt-1.5 leading-relaxed">--</p>
+            <div class="grid grid-cols-2 gap-2 mt-5">
+                <button onclick="closeConfirmModal()" class="py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl">
+                    Cancelar
+                </button>
+                <button id="btnConfirmAction" class="py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl">
+                    Eliminar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICACIÓN FLOTANTE -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-dark-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-xl border border-slate-700 flex items-center gap-2 opacity-0 pointer-events-none transition-opacity duration-300 z-50 whitespace-nowrap">
+        <i class="fa-solid fa-circle-check text-taxi-400"></i>
+        <span id="toastText">Listo</span>
+    </div>
+
+
+    <!-- =====================================================================
+         LÓGICA DE APLICACIÓN + FIREBASE FIRESTORE EN TIEMPO REAL
+         ===================================================================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, getDocs, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Constantes de negocio
+        const DRIVER_PIN = "0127";
+        const STORAGE_PASSENGER_ID = "rg_taxi_passenger_id";
+        const STORAGE_DRIVER_SESSION = "rg_taxi_driver_unlocked";
+        const COLLECTION_NAME = "rg_taxi_pasajeros";
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'rg-taxi-app';
+
+        // Estado global
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let isCloudReady = false;
+
+        let state = {
+            mode: 'passenger', // 'passenger' | 'driver'
+            passengerId: null,
+            passengerData: null,
+            passengerUnsubscribe: null,
+            allClients: [],
+            driverSelectedId: null,
+            driverUnsubscribe: null,
+            isResettingTen: false
+        };
+
+        // Normalización de número telefónico (solo dígitos, estandarizando 04xx... o 584xx...)
+        function normalizePhone(raw) {
+            if (!raw) return "";
+            let digits = raw.replace(/\D/g, '');
+            if (digits.startsWith('58') && digits.length >= 12) {
+                digits = '0' + digits.substring(2);
+            }
+            return digits;
+        }
+
+        function formatPhoneDisplay(phone) {
+            const p = normalizePhone(phone);
+            if (p.length === 11) {
+                return `${p.slice(0, 4)}-${p.slice(4, 7)}.${p.slice(7)}`;
+            }
+            return phone || "";
+        }
+
+        function getCleanBaseUrl() {
+            return window.location.origin + window.location.pathname;
+        }
+
+        // ==========================================
+        // 1. INICIALIZACIÓN DE FIREBASE Y ENRUTAMIENTO
+        // ==========================================
+        async function bootApp() {
+            const dot = document.getElementById('cloudStatusDot');
+            try {
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const app = initializeApp(firebaseConfig);
+                    db = getFirestore(app);
+                    auth = getAuth(app);
+
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                    currentUser = auth.currentUser;
+                    if (currentUser) {
+                        isCloudReady = true;
+                        dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0";
+                        dot.title = "Sincronizado en tiempo real";
+                    }
+                }
+            } catch (err) {
+                console.error("Error inicializando Firebase:", err);
+                dot.className = "w-2.5 h-2.5 rounded-full bg-red-400 shrink-0";
+            }
+
+            // Verificar si el conductor ya tiene sesión abierta en esta pestaña
+            if (sessionStorage.getItem(STORAGE_DRIVER_SESSION) === 'true') {
+                enterDriverMode();
+                return;
+            }
+
+            // Flujo por defecto: Portal de Pasajeros
+            await initPassengerFlow();
+        }
+
+        // ==========================================
+        // 2. FLUJO DEL PASAJERO (POR DEFECTO)
+        // ==========================================
+        async function initPassengerFlow() {
+            state.mode = 'passenger';
+            document.getElementById('passengerPortal').classList.remove('hidden');
+            document.getElementById('driverPortal').classList.add('hidden');
+            document.getElementById('btnDiscreetDriverAccess').classList.remove('hidden');
+
+            const urlParams = new URLSearchParams(window.location.search);
+            const queryId = urlParams.get('id');
+            const queryTel = urlParams.get('tel');
+            const savedId = localStorage.getItem(STORAGE_PASSENGER_ID);
+
+            if (queryId) {
+                await subscribeToPassengerById(queryId);
+            } else if (queryTel) {
+                const found = await findPassengerByPhone(queryTel);
+                if (found) {
+                    await subscribeToPassengerById(found.id);
+                } else {
+                    showPassengerAuth('lookup');
+                    document.getElementById('lookupPhone').value = queryTel;
+                }
+            } else if (savedId) {
+                await subscribeToPassengerById(savedId);
+            } else {
+                showPassengerAuth('register');
+            }
+        }
+
+        function showPassengerAuth(tab = 'register') {
+            if (state.passengerUnsubscribe) {
+                state.passengerUnsubscribe();
+                state.passengerUnsubscribe = null;
+            }
+            document.getElementById('passengerAuthSection').classList.remove('hidden');
+            document.getElementById('passengerCardSection').classList.add('hidden');
+            switchAuthTab(tab);
+        }
+
+        window.switchAuthTab = function(tab) {
+            const btnReg = document.getElementById('tabBtnRegister');
+            const btnLook = document.getElementById('tabBtnLookup');
+            const formReg = document.getElementById('formPassengerRegister');
+            const formLook = document.getElementById('formPassengerLookup');
+
+            if (tab === 'register') {
+                btnReg.className = "py-2.5 px-3 rounded-xl text-xs font-display font-extrabold bg-dark-900 text-taxi-400 shadow-sm transition";
+                btnLook.className = "py-2.5 px-3 rounded-xl text-xs font-display font-bold text-slate-600 hover:text-slate-900 transition";
+                formReg.classList.remove('hidden');
+                formLook.classList.add('hidden');
+            } else {
+                btnLook.className = "py-2.5 px-3 rounded-xl text-xs font-display font-extrabold bg-dark-900 text-taxi-400 shadow-sm transition";
+                btnReg.className = "py-2.5 px-3 rounded-xl text-xs font-display font-bold text-slate-600 hover:text-slate-900 transition";
+                formLook.classList.remove('hidden');
+                formReg.classList.add('hidden');
+            }
+        };
+
+        async function findPassengerByPhone(rawPhone) {
+            const norm = normalizePhone(rawPhone);
+            if (!norm || !isCloudReady || !currentUser) return null;
+
+            const colRef = collection(db, 'artifacts', appId, 'public', 'data', COLLECTION_NAME);
+            const snap = await getDocs(colRef);
+            let match = null;
+            snap.forEach((d) => {
+                const data = d.data();
+                if (normalizePhone(data.phone) === norm) {
+                    match = { id: d.id, ...data };
+                }
+            });
+            return match;
+        }
+
+        window.handlePassengerRegister = async function(e) {
+            e.preventDefault();
+            if (!isCloudReady || !currentUser) {
+                showToast("Conectando con el servidor, intenta de nuevo...");
+                return;
+            }
+
+            const name = document.getElementById('regName').value.trim();
+            const rawPhone = document.getElementById('regPhone').value.trim();
+            const normPhone = normalizePhone(rawPhone);
+
+            if (!name || normPhone.length < 7) {
+                showToast("Ingresa un nombre y teléfono válido");
+                return;
+            }
+
+            const btn = document.getElementById('btnSubmitRegister');
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Creando tarjeta...</span>`;
+
+            try {
+                // Verificar si el teléfono ya existe para evitar duplicados y abrir su tarjeta existente
+                const existing = await findPassengerByPhone(normPhone);
+                if (existing) {
+                    localStorage.setItem(STORAGE_PASSENGER_ID, existing.id);
+                    showToast("¡Ya tenías una tarjeta! Abriendo progreso...");
+                    await subscribeToPassengerById(existing.id);
+                    return;
+                }
+
+                const newId = 'pax_' + normPhone + '_' + Date.now().toString(36);
+                const newPassenger = {
+                    name: name,
+                    phone: normPhone,
+                    trips: 0,
+                    completedCards: 0,
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString()
+                };
+
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', COLLECTION_NAME, newId);
+                await setDoc(docRef, newPassenger);
+
+                localStorage.setItem(STORAGE_PASSENGER_ID, newId);
+                showToast("¡Tarjeta creada con éxito!");
+                await subscribeToPassengerById(newId);
+            } catch (err) {
+                console.error("Error registrando pasajero:", err);
+                showToast("Error al registrar, intenta nuevamente");
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fa-solid fa-id-card"></i> <span>Crear Mi Tarjeta de 10 Viajes</span>`;
+            }
+        };
+
+        window.handlePassengerLookup = async function(e) {
+            e.preventDefault();
+            if (!isCloudReady || !currentUser) {
+                showToast("Conectando con el servidor...");
+                return;
+            }
+
+            const rawPhone = document.getElementById('lookupPhone').value.trim();
+            const normPhone = normalizePhone(rawPhone);
+            if (normPhone.length < 7) {
+                showToast("Ingresa un número de teléfono válido");
+                return;
+            }
+
+            const btn = document.getElementById('btnSubmitLookup');
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>Buscando...</span>`;
+
+            try {
+                const found = await findPassengerByPhone(normPhone);
+                if (found) {
+                    localStorage.setItem(STORAGE_PASSENGER_ID, found.id);
+                    showToast(`¡Bienvenido de nuevo, ${found.name}!`);
+                    await subscribeToPassengerById(found.id);
+                } else {
+                    showToast("No encontramos ese número. ¡Regístrate aquí!");
+                    switchAuthTab('register');
+                    document.getElementById('regPhone').value = rawPhone;
+                }
+            } catch (err) {
+                console.error(err);
+                showToast("Error al consultar tarjeta");
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<i class="fa-solid fa-ticket"></i> <span>Consultar Mi Tarjeta</span>`;
+            }
+        };
+
+        async function subscribeToPassengerById(passengerId) {
+            if (!isCloudReady || !currentUser || !passengerId) return;
+
+            if (state.passengerUnsubscribe) {
+                state.passengerUnsubscribe();
+            }
+
+            const docRef = doc(db, 'artifacts', appId, 'public', 'data', COLLECTION_NAME, passengerId);
+            state.passengerUnsubscribe = onSnapshot(docRef, (snap) => {
+                if (!snap.exists()) {
+                    localStorage.removeItem(STORAGE_PASSENGER_ID);
+                    showPassengerAuth('register');
+                    return;
+                }
+
+                state.passengerId = snap.id;
+                state.passengerData = { id: snap.id, ...snap.data() };
+
+                document.getElementById('passengerAuthSection').classList.add('hidden');
+                document.getElementById('passengerCardSection').classList.remove('hidden');
+                renderPassengerCardView(state.passengerData);
+            }, (error) => {
+                console.error("Error en tiempo real del pasajero:", error);
+            });
+        }
+
+        function renderPassengerCardView(data) {
+            document.getElementById('pCardName').textContent = data.name;
+            document.getElementById('pCardPhone').innerHTML = `<i class="fa-solid fa-phone text-taxi-600 text-[10px]"></i> <span>${escapeHtml(formatPhoneDisplay(data.phone))}</span>`;
+            document.getElementById('pCardCycles').textContent = data.completedCards || 0;
+
+            const trips = Number(data.trips) || 0;
+            const banner = document.getElementById('pStatusBanner');
+            const badge = document.getElementById('pStatusBadge');
+            const title = document.getElementById('pStatusTitle');
+            const sub = document.getElementById('pStatusSubtitle');
+
+            badge.textContent = `${trips}/10`;
+            banner.className = "mt-4 rounded-2xl p-3.5 flex items-center gap-3 border transition-all ";
+            badge.className = "w-11 h-11 rounded-xl flex items-center justify-center font-display font-black text-xs shrink-0 ";
+
+            if (trips === 0) {
+                banner.classList.add("bg-slate-50", "border-slate-200");
+                badge.classList.add("bg-slate-200", "text-slate-700");
+                title.textContent = "¡Tu tarjeta está lista para sumar!";
+                sub.textContent = "Completa 5 viajes cortos para obtener 50% de descuento.";
+            } else if (trips < 4) {
+                const faltan = 5 - trips;
+                banner.classList.add("bg-taxi-50/70", "border-taxi-200");
+                badge.classList.add("bg-taxi-400", "text-dark-950");
+                title.textContent = `Llevas ${trips} ${trips === 1 ? 'viaje registrado' : 'viajes registrados'}`;
+                sub.textContent = `Te ${faltan === 1 ? 'falta 1 viaje' : 'faltan ' + faltan + ' viajes'} para tu 50% de descuento.`;
+            } else if (trips === 4) {
+                banner.classList.add("bg-amber-50", "border-amber-300");
+                badge.classList.add("bg-amber-500", "text-white");
+                title.textContent = "¡Estás a 1 viaje de tu premio!";
+                sub.textContent = "Tu próximo viaje (5to) será a mitad de precio (50%).";
+            } else if (trips === 5) {
+                banner.classList.add("bg-amber-100", "border-amber-400", "pulse-gold");
+                badge.classList.add("bg-amber-600", "text-white");
+                title.textContent = "¡Tu próximo viaje (5to) tiene 50% de descuento en servicio corto!";
+                sub.textContent = "¡Disfruta tu mitad de precio y sigue rumbo al 10mo viaje GRATIS!";
+            } else if (trips < 9) {
+                const faltan = 10 - trips;
+                banner.classList.add("bg-taxi-50/70", "border-taxi-200");
+                badge.classList.add("bg-taxi-400", "text-dark-950");
+                title.textContent = `¡Vas excelente! (${trips} de 10 viajes)`;
+                sub.textContent = `Solo te faltan ${faltan} viajes para tu carrera totalmente GRATIS.`;
+            } else if (trips === 9) {
+                banner.classList.add("bg-emerald-50", "border-emerald-400", "pulse-gold");
+                badge.classList.add("bg-emerald-600", "text-white");
+                title.textContent = "¡Falta 1 viaje para tu 10mo viaje GRATIS!";
+                sub.textContent = "En tu próximo servicio corto completas tu tarjeta.";
+            } else {
+                banner.classList.add("bg-emerald-100", "border-emerald-500");
+                badge.classList.add("bg-emerald-700", "text-white");
+                title.textContent = "🏆 ¡10mo Viaje Completado - Viaje Gratis!";
+                sub.textContent = "Felicidades por completar tu tarjeta VIP de RG Taxi.";
+            }
+
+            // Renderizar 10 círculos (2 filas de 5 - 100% Solo Lectura)
+            const grid = document.getElementById('pCirclesGrid');
+            let html = '';
+            for (let i = 1; i <= 10; i++) {
+                const done = i <= trips;
+                const isFifth = i === 5;
+                const isTenth = i === 10;
+
+                let cls = "aspect-square rounded-2xl flex flex-col items-center justify-center relative select-none transition-all ";
+                let badgeTop = "";
+                let body = "";
+
+                if (isFifth) {
+                    badgeTop = `<span class="absolute -top-2 bg-amber-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full shadow-sm uppercase">50% DESC.</span>`;
+                } else if (isTenth) {
+                    badgeTop = `<span class="absolute -top-2 bg-emerald-600 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full shadow-sm uppercase">¡GRATIS!</span>`;
+                }
+
+                if (done) {
+                    if (isFifth) {
+                        cls += "bg-amber-500 text-white border-2 border-amber-600 shadow-md shadow-amber-500/25";
+                        body = `<i class="fa-solid fa-percent text-base stamp-animate"></i><span class="text-[9px] font-black mt-0.5">VIAJE 5</span>`;
+                    } else if (isTenth) {
+                        cls += "bg-emerald-600 text-white border-2 border-emerald-700 shadow-md shadow-emerald-600/25";
+                        body = `<i class="fa-solid fa-gift text-base stamp-animate"></i><span class="text-[9px] font-black mt-0.5">GRATIS</span>`;
+                    } else {
+                        cls += "bg-dark-900 text-taxi-400 border-2 border-dark-900 shadow-sm";
+                        body = `<i class="fa-solid fa-check text-base stamp-animate"></i><span class="text-[9px] font-bold text-slate-300 mt-0.5">#${i}</span>`;
+                    }
+                } else {
+                    if (isFifth) {
+                        cls += "bg-amber-50/70 border-2 border-dashed border-amber-300 text-amber-700";
+                        body = `<span class="font-display font-black text-base">5</span><span class="text-[8px] font-bold uppercase">50%</span>`;
+                    } else if (isTenth) {
+                        cls += "bg-emerald-50/70 border-2 border-dashed border-emerald-300 text-emerald-700";
+                        body = `<span class="font-display font-black text-base">10</span><span class="text-[8px] font-bold uppercase">Gratis</span>`;
+                    } else {
+                        cls += "bg-slate-50 border-2 border-dashed border-slate-200 text-slate-400";
+                        body = `<span class="font-display font-extrabold text-base">${i}</span>`;
+                    }
+                }
+
+                html += `<div class="${cls}">${badgeTop}${body}</div>`;
+            }
+            grid.innerHTML = html;
+        }
+
+        window.logoutPassenger = function() {
+            localStorage.removeItem(STORAGE_PASSENGER_ID);
+            state.passengerId = null;
+            state.passengerData = null;
+            // Limpiar parámetros de URL sin recargar
+            window.history.replaceState({}, document.title, getCleanBaseUrl());
+            showPassengerAuth('register');
+            showToast("Sesión cerrada");
+        };
+
+        window.requestTaxiWhatsApp = function() {
+            const p = state.passengerData;
+            const info = p ? `Soy *${p.name}* (llevo ${p.trips}/10 viajes en mi tarjeta VIP). ` : "";
+            const msg = `Hola Riderth (*RG Taxi*), ${info}necesito solicitar un servicio de taxi corto.`;
+            window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+        };
+
+
+        // ==========================================
+        // 3. ACCESO DEL CONDUCTOR (PIN: 0127)
+        // ==========================================
+        window.openDriverPinModal = function() {
+            document.getElementById('driverPinInput').value = '';
+            document.getElementById('pinErrorMsg').classList.add('hidden');
+            document.getElementById('driverPinModal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('driverPinInput').focus(), 100);
+        };
+
+        window.closeDriverPinModal = function() {
+            document.getElementById('driverPinModal').classList.add('hidden');
+        };
+
+        window.verifyDriverPin = function(e) {
+            e.preventDefault();
+            const val = document.getElementById('driverPinInput').value.trim();
+            if (val === DRIVER_PIN) {
+                sessionStorage.setItem(STORAGE_DRIVER_SESSION, 'true');
+                closeDriverPinModal();
+                enterDriverMode();
+                showToast("Bienvenido, Riderth García");
+            } else {
+                document.getElementById('pinErrorMsg').classList.remove('hidden');
+                document.getElementById('driverPinInput').value = '';
+                document.getElementById('driverPinInput').focus();
+            }
+        };
+
+        window.exitDriverMode = function() {
+            sessionStorage.removeItem(STORAGE_DRIVER_SESSION);
+            if (state.driverUnsubscribe) {
+                state.driverUnsubscribe();
+                state.driverUnsubscribe = null;
+            }
+            initPassengerFlow();
+            showToast("Has salido del Panel del Conductor");
+        };
+
+        function enterDriverMode() {
+            state.mode = 'driver';
+            if (state.passengerUnsubscribe) {
+                state.passengerUnsubscribe();
+                state.passengerUnsubscribe = null;
+            }
+
+            document.getElementById('passengerPortal').classList.add('hidden');
+            document.getElementById('driverPortal').classList.remove('hidden');
+            document.getElementById('btnDiscreetDriverAccess').classList.add('hidden');
+
+            subscribeToAllClientsDriver();
+        }
+
+
+        // ==========================================
+        // 4. PANEL DE CONTROL DEL CONDUCTOR
+        // ==========================================
+        function subscribeToAllClientsDriver() {
+            if (!isCloudReady || !currentUser) return;
+
+            if (state.driverUnsubscribe) {
+                state.driverUnsubscribe();
+            }
+
+            const colRef = collection(db, 'artifacts', appId, 'public', 'data', COLLECTION_NAME);
+            state.driverUnsubscribe = onSnapshot(colRef, (snapshot) => {
+                const list = [];
+                snapshot.forEach((docSnap) => {
+                    list.push({ id: docSnap.id, ...docSnap.data() });
+                });
+
+                // Ordenar por actividad reciente (updatedAt descendente)
+                list.sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
+
+                state.allClients = list;
+                document.getElementById('totalPassengersCount').textContent = list.length;
+
+                renderDriverClientsList();
+                renderDriverSelectedCard();
+            }, (err) => {
+                console.error("Error cargando lista de pasajeros:", err);
+            });
+        }
+
+        window.clearDriverSearch = function() {
+            document.getElementById('driverSearchInput').value = '';
+            renderDriverClientsList();
+        };
+
+        window.renderDriverClientsList = function() {
+            const input = document.getElementById('driverSearchInput');
+            const clearBtn = document.getElementById('btnClearSearch');
+            const query = (input.value || '').toLowerCase().trim();
+            const normQueryPhone = normalizePhone(query);
+
+            if (query.length > 0) {
+                clearBtn.classList.remove('hidden');
+            } else {
+                clearBtn.classList.add('hidden');
+            }
+
+            const filtered = state.allClients.filter((c) => {
+                const matchName = (c.name || '').toLowerCase().includes(query);
+                const matchPhone = (c.phone || '').includes(query) || (normQueryPhone && normalizePhone(c.phone).includes(normQueryPhone));
+                return matchName || matchPhone;
+            });
+
+            const container = document.getElementById('driverClientsList');
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-6 text-xs text-slate-400">
+                        ${state.allClients.length === 0 
+                            ? 'Aún no hay pasajeros registrados. Comparte tu QR para que se registren.' 
+                            : 'No se encontró ningún pasajero con esa búsqueda.'}
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filtered.map((c) => {
+                const isSelected = c.id === state.driverSelectedId;
+                const trips = Number(c.trips) || 0;
+                const cycles = Number(c.completedCards) || 0;
+
+                let pillClass = "bg-slate-200 text-slate-700";
+                if (trips === 5) pillClass = "bg-amber-500 text-white";
+                else if (trips === 9) pillClass = "bg-emerald-500 text-white";
+                else if (isSelected) pillClass = "bg-taxi-400 text-dark-950";
+
+                return `
+                    <button onclick="selectDriverClient('${c.id}')" 
+                        class="w-full text-left p-3 rounded-2xl border transition flex items-center justify-between ${
+                            isSelected 
+                            ? 'bg-dark-900 text-white border-dark-900 shadow-md' 
+                            : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200/80'
+                        }">
+                        <div class="min-w-0 pr-2">
+                            <div class="font-display font-bold text-sm truncate ${isSelected ? 'text-white' : 'text-slate-900'}">
+                                ${escapeHtml(c.name)}
+                            </div>
+                            <div class="text-[11px] flex items-center gap-2 mt-0.5 ${isSelected ? 'text-slate-300' : 'text-slate-500'}">
+                                <span><i class="fa-solid fa-phone text-[9px] mr-1"></i>${escapeHtml(formatPhoneDisplay(c.phone))}</span>
+                                ${cycles > 0 ? `<span class="text-taxi-500 font-bold">• ${cycles} 🏆</span>` : ''}
+                            </div>
+                        </div>
+                        <div class="shrink-0 flex items-center gap-2">
+                            <span class="px-2.5 py-1 rounded-xl font-display font-black text-xs ${pillClass}">
+                                ${trips}/10
+                            </span>
+                            <i class="fa-solid fa-chevron-right text-[10px] ${isSelected ? 'text-taxi-400' : 'text-slate-400'}"></i>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+        };
+
+        window.selectDriverClient = function(id) {
+            state.driverSelectedId = id;
+            renderDriverClientsList();
+            renderDriverSelectedCard();
+        };
+
+        function renderDriverSelectedCard() {
+            const client = state.allClients.find(c => c.id === state.driverSelectedId);
+            const noSel = document.getElementById('driverNoSelection');
+            const activeBox = document.getElementById('driverActiveClientBox');
+
+            if (!client) {
+                noSel.classList.remove('hidden');
+                activeBox.classList.add('hidden');
+                return;
+            }
+
+            noSel.classList.add('hidden');
+            activeBox.classList.remove('hidden');
+
+            const trips = Number(client.trips) || 0;
+            document.getElementById('dCardName').textContent = client.name;
+            document.getElementById('dCardPhone').innerHTML = `<i class="fa-solid fa-phone text-slate-400 text-[10px]"></i> <span>${escapeHtml(formatPhoneDisplay(client.phone))}</span>`;
+            document.getElementById('dCardCycles').textContent = client.completedCards || 0;
+
+            // Alerta contextual para el conductor
+            const alertBox = document.getElementById('dAlertBox');
+            const badge = document.getElementById('dTripCounterBadge');
+            const alertTitle = document.getElementById('dAlertTitle');
+            const alertSub = document.getElementById('dAlertSub');
+
+            badge.textContent = `${trips}/10`;
+            alertBox.className = "rounded-2xl p-3 border flex items-center justify-between transition-all ";
+            badge.className = "w-10 h-10 rounded-xl font-display font-black text-xs flex items-center justify-center shrink-0 ";
+
+            if (trips === 5) {
+                alertBox.classList.add("bg-amber-100", "border-amber-400");
+                badge.classList.add("bg-amber-600", "text-white");
+                alertTitle.textContent = "¡Aplica 50% de descuento en este 5to viaje corto!";
+                alertSub.textContent = "Cobra la mitad del pasaje en esta carrera.";
+            } else if (trips === 4) {
+                alertBox.classList.add("bg-amber-50", "border-amber-300");
+                badge.classList.add("bg-amber-500", "text-white");
+                alertTitle.textContent = "Próximo viaje (#5) es a Mitad de Precio";
+                alertSub.textContent = "Al marcar el 5to círculo aplica 50% OFF.";
+            } else if (trips === 9) {
+                alertBox.classList.add("bg-emerald-50", "border-emerald-300");
+                badge.classList.add("bg-emerald-600", "text-white");
+                alertTitle.textContent = "¡Siguiente viaje (#10) es GRATIS!";
+                alertSub.textContent = "Al marcar el #10 se reiniciará la tarjeta automáticamente.";
+            } else {
+                alertBox.classList.add("bg-slate-50", "border-slate-200");
+                badge.classList.add("bg-dark-900", "text-taxi-400");
+                alertTitle.textContent = `Progreso actual: ${trips} de 10 viajes`;
+                alertSub.textContent = "Toca '+1 Viaje' o pulsa un círculo para marcar.";
+            }
+
+            // Renderizar 10 círculos interactivos
+            const grid = document.getElementById('dCirclesGrid');
+            let html = '';
+            for (let i = 1; i <= 10; i++) {
+                const done = i <= trips;
+                const isFifth = i === 5;
+                const isTenth = i === 10;
+
+                let cls = "aspect-square rounded-2xl flex flex-col items-center justify-center relative cursor-pointer select-none transition transform active:scale-90 ";
+                let badgeTop = "";
+                let body = "";
+
+                if (isFifth) {
+                    badgeTop = `<span class="absolute -top-2 bg-amber-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full shadow-sm uppercase">50%</span>`;
+                } else if (isTenth) {
+                    badgeTop = `<span class="absolute -top-2 bg-emerald-600 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full shadow-sm uppercase">GRATIS</span>`;
+                }
+
+                if (done) {
+                    if (isFifth) {
+                        cls += "bg-amber-500 text-white border-2 border-amber-600 shadow-sm";
+                        body = `<i class="fa-solid fa-percent text-base"></i><span class="text-[9px] font-black mt-0.5">#5</span>`;
+                    } else if (isTenth) {
+                        cls += "bg-emerald-600 text-white border-2 border-emerald-700 shadow-sm";
+                        body = `<i class="fa-solid fa-gift text-base"></i><span class="text-[9px] font-black mt-0.5">#10</span>`;
+                    } else {
+                        cls += "bg-dark-900 text-taxi-400 border-2 border-dark-900";
+                        body = `<i class="fa-solid fa-check text-base"></i><span class="text-[9px] font-bold text-slate-300 mt-0.5">#${i}</span>`;
+                    }
+                } else {
+                    if (isFifth) {
+                        cls += "bg-amber-50 border-2 border-dashed border-amber-300 text-amber-700 hover:bg-amber-100";
+                        body = `<span class="font-display font-black text-base">5</span>`;
+                    } else if (isTenth) {
+                        cls += "bg-emerald-50 border-2 border-dashed border-emerald-300 text-emerald-700 hover:bg-emerald-100";
+                        body = `<span class="font-display font-black text-base">10</span>`;
+                    } else {
+                        cls += "bg-slate-50 border-2 border-dashed border-slate-200 text-slate-500 hover:bg-slate-100";
+                        body = `<span class="font-display font-extrabold text-base">${i}</span>`;
+                    }
+                }
+
+                html += `<div onclick="driverSetExactTrips(${i})" class="${cls}">${badgeTop}${body}</div>`;
+            }
+            grid.innerHTML = html;
+
+            document.getElementById('dBtnUndoTrip').disabled = trips <= 0;
+        }
+
+        // Fijar exactamente N viajes al tocar un círculo (si toca el último marcado, lo desmarca)
+        window.driverSetExactTrips = async function(circleNumber) {
+            const client = state.allClients.find(c => c.id === state.driverSelectedId);
+            if (!client || state.isResettingTen) return;
+
+            const currentTrips = Number(client.trips) || 0;
+            const targetTrips = (circleNumber === currentTrips) ? circleNumber - 1 : circleNumber;
+            await updateClientTrips(client, targetTrips);
+        };
+
+        window.driverIncrementTrip = async function() {
+            const client = state.allClients.find(c => c.id === state.driverSelectedId);
+            if (!client || state.isResettingTen) return;
+
+            const currentTrips = Number(client.trips) || 0;
+            if (currentTrips < 10) {
+                await updateClientTrips(client, currentTrips + 1);
+            }
+        };
+
+        window.driverDecrementTrip = async function() {
+            const client = state.allClients.find(c => c.id === state.driverSelectedId);
+            if (!client || state.isResettingTen) return;
+
+            const currentTrips = Number(client.trips) || 0;
+            if (currentTrips > 0) {
+                await updateClientTrips(client, currentTrips - 1);
+            }
+        };
+
+        // Actualización de viajes + REGLA 4: REINICIO AUTOMÁTICO AL COMPLETAR 10 VIAJES
+        async function updateClientTrips(client, newTripsCount) {
+            if (!isCloudReady || !currentUser) return;
+
+            const clamped = Math.max(0, Math.min(10, newTripsCount));
+            const docRef = doc(db, 'artifacts', appId, 'public', 'data', COLLECTION_NAME, client.id);
+
+            try {
+                if (clamped === 10) {
+                    // 1. Marcar temporalmente los 10/10 para que tanto pasajero como conductor vean el logro
+                    state.isResettingTen = true;
+                    await setDoc(docRef, {
+                        trips: 10,
+                        updatedAt: new Date().toISOString()
+                    }, { merge: true });
+
+                    // Lanzar confeti y mostrar modal de 10mo viaje completado
+                    if (typeof confetti === 'function') {
+                        confetti({
+                            particleCount: 90,
+                            spread: 75,
+                            origin: { y: 0.6 },
+                            colors: ['#facc15', '#10b981', '#0f172a']
+                        });
+                    }
+
+                    document.getElementById('celebrationClientText').innerHTML = 
+                        `<strong>${escapeHtml(client.name)}</strong> alcanzó su 10mo viaje y disfruta de su carrera corta <strong>¡GRATIS!</strong>`;
+                    document.getElementById('tenTripsCelebrationModal').classList.remove('hidden');
+
+                    // 2. Tras 2.5 segundos, reiniciar automáticamente a 0 viajes y sumar +1 tarjeta completada
+                    setTimeout(async () => {
+                        try {
+                            const updatedCycles = (Number(client.completedCards) || 0) + 1;
+                            await setDoc(docRef, {
+                                trips: 0,
+                                completedCards: updatedCycles,
+                                updatedAt: new Date().toISOString()
+                            }, { merge: true });
+                        } finally {
+                            document.getElementById('tenTripsCelebrationModal').classList.add('hidden');
+                            state.isResettingTen = false;
+                            showToast(`Tarjeta reiniciada a 0/10 (+1 completada)`);
+                        }
+                    }, 2500);
+
+                } else {
+                    await setDoc(docRef, {
+                        trips: clamped,
+                        updatedAt: new Date().toISOString()
+                    }, { merge: true });
+
+                    if (clamped === 5) {
+                        showToast("¡5to viaje! Aplica 50% de descuento");
+                    } else {
+                        showToast(`Viajes actualizados: ${clamped}/10`);
+                    }
+                }
+            } catch (err) {
+                state.isResettingTen = false;
+                console.error("Error actualizando viajes:", err);
+                showToast("Error al guardar cambio");
+            }
+        }
+
+        // Registro manual desde panel del conductor
+        window.openNewClientDriverModal = function() {
+            document.getElementById('manualName').value = '';
+            document.getElementById('manualPhone').value = '';
+            document.getElementById('manualClientModal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('manualName').focus(), 100);
+        };
+
+        window.closeManualClientModal = function() {
+            document.getElementById('manualClientModal').classList.add('hidden');
+        };
+
+        window.handleManualClientCreate = async function(e) {
+            e.preventDefault();
+            if (!isCloudReady || !currentUser) return;
+
+            const name = document.getElementById('manualName').value.trim();
+            const normPhone = normalizePhone(document.getElementById('manualPhone').value.trim());
+            if (!name || normPhone.length < 7) {
+                showToast("Datos inválidos");
+                return;
+            }
+
+            const existing = state.allClients.find(c => normalizePhone(c.phone) === normPhone);
+            if (existing) {
+                state.driverSelectedId = existing.id;
+                closeManualClientModal();
+                renderDriverClientsList();
+                renderDriverSelectedCard();
+                showToast("El cliente ya existía, tarjeta abierta");
+                return;
+            }
+
+            const newId = 'pax_' + normPhone + '_' + Date.now().toString(36);
+            const docRef = doc(db, 'artifacts', appId, 'public', 'data', COLLECTION_NAME, newId);
+            await setDoc(docRef, {
+                name,
+                phone: normPhone,
+                trips: 0,
+                completedCards: 0,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+            });
+
+            state.driverSelectedId = newId;
+            closeManualClientModal();
+            showToast(`Pasajero ${name} registrado`);
+        };
+
+        // Eliminar pasajero
+        window.confirmDeletePassenger = function() {
+            const client = state.allClients.find(c => c.id === state.driverSelectedId);
+            if (!client) return;
+
+            document.getElementById('confirmTitle').textContent = "¿Eliminar pasajero?";
+            document.getElementById('confirmMessage').textContent = `Se borrará la tarjeta de ${client.name} (${formatPhoneDisplay(client.phone)}).`;
+            document.getElementById('btnConfirmAction').onclick = async () => {
+                try {
+                    const docRef = doc(db, 'artifacts', appId, 'public', 'data', COLLECTION_NAME, client.id);
+                    await deleteDoc(docRef);
+                    state.driverSelectedId = null;
+                    closeConfirmModal();
+                    showToast("Pasajero eliminado");
+                } catch (err) {
+                    console.error(err);
+                }
+            };
+            document.getElementById('confirmModal').classList.remove('hidden');
+        };
+
+        window.closeConfirmModal = function() {
+            document.getElementById('confirmModal').classList.add('hidden');
+        };
+
+        // Notificar al cliente por WhatsApp desde el panel del conductor
+        window.sendClientUpdateWhatsApp = function() {
+            const client = state.allClients.find(c => c.id === state.driverSelectedId);
+            if (!client) return;
+
+            const trips = Number(client.trips) || 0;
+            const link = `${getCleanBaseUrl()}?id=${encodeURIComponent(client.id)}`;
+
+            let statusMsg = `Llevas *${trips} de 10* viajes registrados en tu tarjeta VIP.`;
+            if (trips === 5) {
+                statusMsg = `🎉 ¡Llegaste a tu *5to viaje (5/10)*! Disfruta tu carrera corta a *MITAD DE PRECIO (50% OFF)*.`;
+            } else if (trips === 9) {
+                statusMsg = `🔥 Llevas *9 de 10* viajes. ¡Tu próximo viaje corto es *TOTALMENTE GRATIS*!`;
+            }
+
+            const msg = 
+`🚖 *RG TAXI - Actualización de Tarjeta*
+_Riderth García (El Tigre / El Tigrito)_
+
+Hola *${client.name}*, ${statusMsg}
+
+📲 *Mira tu tarjeta en tiempo real aquí:*
+${link}`;
+
+            let waPhone = normalizePhone(client.phone);
+            if (waPhone.startsWith('0')) waPhone = '58' + waPhone.substring(1);
+
+            window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+        };
+
+
+        // ==========================================
+        // 5. QR GENERAL DE AUTOREGISTRO PARA EL CARRO
+        // ==========================================
+        window.openDriverQrModal = function() {
+            const container = document.getElementById('generalQrContainer');
+            container.innerHTML = '';
+            const registerUrl = getCleanBaseUrl();
+
+            if (typeof QRCode !== 'undefined') {
+                new QRCode(container, {
+                    text: registerUrl,
+                    width: 195,
+                    height: 195,
+                    colorDark: "#0f172a",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            }
+            document.getElementById('driverQrModal').classList.remove('hidden');
+        };
+
+        window.closeDriverQrModal = function() {
+            document.getElementById('driverQrModal').classList.add('hidden');
+        };
+
+        window.copyGeneralLink = function() {
+            const url = getCleanBaseUrl();
+            const temp = document.createElement('textarea');
+            temp.value = url;
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand('copy');
+            document.body.removeChild(temp);
+            showToast("Enlace de registro copiado");
+        };
+
+        window.shareGeneralLinkWhatsApp = function() {
+            const url = getCleanBaseUrl();
+            const msg = 
+`🚖 *RG TAXI - Tarjeta Digital de Pasajero Frecuente*
+_Operado por Riderth García (El Tigre y El Tigrito)_
+
+¡Regístrate gratis en 10 segundos y acumula viajes cortos!
+⭐ *5to viaje:* Mitad de precio (50% OFF)
+🎁 *10mo viaje:* ¡TOTALMENTE GRATIS!
+
+👇 *Crea tu tarjeta digital aquí:*
+${url}`;
+            window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+        };
+
+        window.downloadGeneralQrPng = function() {
+            const qrCanvas = document.querySelector('#generalQrContainer canvas');
+            const qrImg = document.querySelector('#generalQrContainer img');
+            if (!qrCanvas && !qrImg) {
+                showToast("Espera un instante a que genere el QR");
+                return;
+            }
+
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 640;
+            canvas.height = 840;
+
+            // Fondo negro carbón
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Franja amarilla taxi superior e inferior
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(0, 0, canvas.width, 22);
+            ctx.fillRect(0, canvas.height - 22, canvas.width, 22);
+
+            // Encabezado
+            ctx.fillStyle = '#facc15';
+            ctx.font = '900 46px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('RG TAXI', 320, 95);
+
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = '600 22px sans-serif';
+            ctx.fillText('Riderth García • El Tigre y El Tigrito', 320, 132);
+
+            // Tarjeta blanca central
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.roundRect(70, 170, 500, 510, 32);
+            ctx.fill();
+
+            ctx.fillStyle = '#0f172a';
+            ctx.font = '900 26px sans-serif';
+            ctx.fillText('¡ESCANEA Y GANA VIAJES!', 320, 225);
+
+            ctx.fillStyle = '#64748b';
+            ctx.font = '600 17px sans-serif';
+            ctx.fillText('Registra tu nombre y teléfono en segundos', 320, 255);
+
+            // Dibujar QR
+            const source = qrCanvas || qrImg;
+            ctx.drawImage(source, 175, 285, 290, 290);
+
+            ctx.fillStyle = '#0f172a';
+            ctx.font = '800 18px sans-serif';
+            ctx.fillText('TARJETA DIGITAL DE 10 VIAJES', 320, 625);
+
+            // Pie con beneficios
+            ctx.fillStyle = '#facc15';
+            ctx.font = '800 21px sans-serif';
+            ctx.fillText('5to Viaje: 50% DESC.  •  10mo Viaje: ¡GRATIS!', 320, 735);
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '500 16px sans-serif';
+            ctx.fillText('Válido solo para servicios cortos • Pago Móvil y Punto', 320, 772);
+
+            const link = document.createElement('a');
+            link.download = 'QR_Registro_RG_Taxi.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            showToast("Imagen QR descargada lista para imprimir");
+        };
+
+
+        // ==========================================
+        // 6. UTILIDADES GENERALES
+        // ==========================================
+        let toastTimer;
+        function showToast(msg) {
+            const el = document.getElementById('toast');
+            document.getElementById('toastText').textContent = msg;
+            el.classList.remove('opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.add('opacity-0'), 2800);
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str).replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        // Arrancar aplicación
+        window.addEventListener('DOMContentLoaded', bootApp);
+    </script>
+</body>
+</html>
